@@ -1,0 +1,5 @@
+scenario,kendall_tau_mean,kendall_tau_sd,top10_overlap,spearman_shap_vs_ks_q12,spearman_p
+stationary,0.6627,0.0355,7,0.6902,0.0
+gradual,0.4894,0.0481,4,0.6288,0.0
+abrupt,0.5481,0.0382,4,0.6412,0.0
+combined,0.3988,0.0529,2,0.6059,0.0

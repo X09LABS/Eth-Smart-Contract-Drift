@@ -1,0 +1,5 @@
+scenario,static_recall,rho
+stationary,0.7948,0.0
+gradual,0.299,0.6238
+abrupt,0.5083,0.3604
+combined,0.2191,0.7244

@@ -1,0 +1,2 @@
+kendall_tau_E1_vs_E2,kendall_tau_null_mean,kendall_tau_null_min,kendall_tau_null_max,top10_overlap,spearman_importance_vs_raw_ks,p_raw,spearman_importance_vs_excess_ks,p_excess,median_excess_ks_top10,median_excess_ks_rest
+0.4793634955244482,0.5738122777755371,0.5097004389825557,0.631984400385889,3,0.5584244361502231,1.9022641956873e-09,0.5104800844726795,6.740938501281913e-08,0.2717872807017544,0.12439777327935221

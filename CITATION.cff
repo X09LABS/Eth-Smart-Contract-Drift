@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: "If you use this code or data, please cite the article below."
+title: "Retraining Explainable Scam Contract Detectors under Concept Drift and Delayed Labels: code and data"
+authors:
+  - family-names: "Wasim"
+    given-names: "Muhammad"
+version: "1.0.0"
+date-released: "2026-12-14"
+license: MIT
+preferred-citation:
+  type: article
+  title: "Retraining Explainable Scam Contract Detectors under Concept Drift and Delayed Labels: A Controlled Simulation Study on Ethereum"
+  authors:
+    - family-names: "Wasim"
+      given-names: "Muhammad"
+  journal: "ACM Transactions on Knowledge Discovery from Data"
+  year: 2026
+  notes: "Manuscript submitted for review"

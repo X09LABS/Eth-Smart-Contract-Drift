@@ -1,0 +1,1 @@
+chi2=569.4 dof=2 p=2.23e-124 cramers_V=0.277 AUC_of_era_alone=0.647

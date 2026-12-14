@@ -1,0 +1,62 @@
+% ACM small-journal look-alike preamble (acmart is not installed here)
+\usepackage[T1]{fontenc}
+\usepackage{amsmath}
+\usepackage{txfonts}
+\usepackage[paperwidth=6.75in,paperheight=10in,textwidth=5.478in,textheight=7.85in,top=0.95in,headsep=18pt,footskip=30pt,twoside,hcentering]{geometry}
+\usepackage{microtype}
+\usepackage{graphicx}
+\usepackage{tikz}
+\usetikzlibrary{positioning,arrows.meta}
+\usepackage{booktabs}
+\usepackage{tabularx}
+\usepackage{array}
+\usepackage[table,dvipsnames]{xcolor}
+\usepackage{enumitem}
+\usepackage{fancyhdr}
+\usepackage[small,bf,sc]{titlesec}
+\usepackage[font=small,labelfont=bf,labelsep=period,skip=6pt]{caption}
+\usepackage[ruled,linesnumbered,vlined]{algorithm2e}
+\usepackage[numbers,sort&compress,square]{natbib}
+\definecolor{ACMPurple}{RGB}{105,41,196}
+\definecolor{ACMDarkBlue}{RGB}{0,0,128}
+\usepackage[colorlinks=true,linkcolor=ACMPurple,citecolor=ACMPurple,urlcolor=ACMDarkBlue,breaklinks=true]{hyperref}
+\usepackage{url}
+
+\setlength{\parindent}{9pt}
+\setlength{\parskip}{0pt}
+\linespread{1.04}
+
+% Section styles in the manner of acmsmall
+\titleformat{\section}{\normalfont\bfseries\normalsize\MakeUppercase}{\thesection}{0.6em}{}
+\titleformat{\subsection}{\normalfont\bfseries\normalsize}{\thesubsection}{0.6em}{}
+\titleformat{\paragraph}[runin]{\normalfont\itshape}{}{0pt}{}[.]
+\titlespacing*{\section}{0pt}{14pt plus 2pt}{6pt}
+\titlespacing*{\subsection}{0pt}{10pt plus 2pt}{4pt}
+\titlespacing*{\paragraph}{0pt}{5pt plus 1pt}{0.5em}
+
+\renewcommand{\figurename}{Fig.}
+\captionsetup[table]{position=top,justification=centering}
+\captionsetup[figure]{justification=justified}
+\SetAlgorithmName{ALGORITHM}{algorithm}{List of algorithms}
+\SetAlFnt{\small}
+\SetAlCapFnt{\small}
+\SetAlCapNameFnt{\small}
+
+\setlist{leftmargin=*,topsep=3pt,itemsep=2pt,parsep=0pt}
+
+\newcommand{\shorttitle}{Retraining Scam Contract Detectors under Drift and Delayed Labels}
+\newcommand{\shortauthors}{F. A. Author and S. B. Author}
+\pagestyle{fancy}
+\fancyhf{}
+\renewcommand{\headrulewidth}{0pt}
+\fancyhead[LE]{\footnotesize\thepage\quad\shortauthors}
+\fancyhead[RO]{\footnotesize\shorttitle\quad\thepage}
+\fancyfoot[C]{\footnotesize\itshape ACM Trans. Knowl. Discov. Data. Manuscript submitted for review.}
+\fancypagestyle{firstpage}{\fancyhf{}\fancyfoot[C]{\footnotesize\itshape ACM Trans. Knowl. Discov. Data. Manuscript submitted for review.}}
+
+\newcommand{\revnote}[1]{{\color{BrickRed}\sffamily\footnotesize[AUTHOR: #1]}}
+\newcommand{\R}{\mathbb{R}}
+\newcommand{\x}{\mathbf{x}}
+\urlstyle{same}
+\newcommand\mycommfont[1]{\footnotesize\itshape #1}
+\SetCommentSty{mycommfont}

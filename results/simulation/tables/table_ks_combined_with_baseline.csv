@@ -1,0 +1,9 @@
+scenario,feature,shap_rank,Q4,Q7,Q9,Q12,stationary_Q12
+combined,JUMPDEST,1,0.3,0.759,0.82,0.943,0.101
+combined,SLOAD,2,0.313,0.706,0.73,0.739,0.101
+combined,CALLDATALOAD,3,0.156,0.545,0.568,0.614,0.136
+combined,LT,4,0.324,0.745,0.751,0.81,0.113
+combined,CODESIZE,5,0.312,0.518,0.532,0.549,0.066
+combined,ISZERO,6,0.213,0.647,0.714,0.801,0.113
+combined,OR,7,0.114,0.432,0.509,0.641,0.106
+combined,ADD,8,0.226,0.185,0.167,0.31,0.118

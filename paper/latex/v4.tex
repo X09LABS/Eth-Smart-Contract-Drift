@@ -1,0 +1,644 @@
+\documentclass[10pt,twoside]{article}
+\input{preamble}
+
+\begin{document}
+\thispagestyle{firstpage}
+
+\noindent{\fontsize{14.4}{17}\selectfont\bfseries Retraining Explainable Scam Contract Detectors under Concept Drift and Delayed Labels: A Controlled Simulation Study on Ethereum\par}
+\vspace{10pt}
+\noindent{\small FIRST A. AUTHOR and SECOND B. AUTHOR, Department, University, Country\par}
+\vspace{10pt}
+
+{\small\noindent
+Supervised detectors of investment scam contracts on Ethereum report high recall, but those figures are measured on random splits of a single labelled snapshot: they estimate snapshot accuracy, not the accuracy a detector retains once deployed. We study detector maintenance as classification under adversarial concept drift with delayed labels, combining a controlled simulation with evidence from real contracts. Because a parametric generator contradicted the real data, we build the simulation from the 7,446 real contracts of a published benchmark, inject gradual evolution, abrupt camouflage or both, and evaluate seven maintenance policies chronologically with a one-quarter label delay over ten replications. A detector that is never updated loses 36 to 72 percent of its recall. Recency-weighted retraining is best or tied for best in every drifting scenario; retraining only when monitored recall falls gives the largest gain per refit; recalibrating the threshold recovers part of the loss but never matches retraining. Abrupt camouflage costs one delayed quarter rather than a permanent loss. Ordered by the compiler metadata in their bytecode, the real contracts confirm that deployed recall can fall far below snapshot recall (0.115 against 0.868 on a random split of equal size) while ranking quality degrades much less, and reveal that the benchmark's labels are confounded with compiler era. In both settings, Shapley-value explanations change beyond chance, driven by the features the detector relies on most. All code, data and results are released.
+
+\vspace{6pt}\noindent
+CCS Concepts: \textbf{$\bullet$ Computing methodologies} $\rightarrow$ \textbf{Machine learning}; \textbf{$\bullet$ Information systems} $\rightarrow$ \textbf{Data mining}; \textbf{$\bullet$ Security and privacy} $\rightarrow$ \textbf{Intrusion/anomaly detection and malware mitigation}.
+
+\vspace{4pt}\noindent
+Additional Key Words and Phrases: concept drift, delayed labels, verification latency, model maintenance, explainable machine learning, blockchain, smart contracts, investment scams
+
+\vspace{4pt}\noindent
+\textbf{ACM Reference Format:}\\
+First A. Author and Second B. Author. 2026. Retraining Explainable Scam Contract Detectors under Concept Drift and Delayed Labels: A Controlled Simulation Study on Ethereum. \textit{ACM Trans. Knowl. Discov. Data.} Manuscript submitted for review.\par}
+
+\let\thefootnote\relax\footnotetext{\scriptsize Authors' addresses: First A. Author, Department, University, City, Country, first.author@university.edu; Second B. Author, Department, University, City, Country, second.author@university.edu.}
+
+\vspace{4pt}
+\section{Introduction}\label{sec:intro}
+
+An investment scheme that pays early members out of money paid in by later ones survives only while recruitment grows. When new deposits slow, it collapses and the losses fall on those who joined last. On Ethereum such a scheme can be written as a contract, deployed from a pseudonymous account and left to run: deployed code cannot be altered, and no authority can pause execution or return funds~\cite{bartoletti2020,chen2020survey}. The literature calls these programs smart Ponzi contracts; following the terminology of cryptocurrency fraud research~\cite{bartoletti2021}, we refer to them as investment scam contracts.
+
+Detecting them is now a well-studied classification task. Detectors draw on opcode statistics~\cite{chen2018,chen2019,zheng2023}, transaction histories~\cite{qu2025,wang2021,zhang2022}, symbolic execution traces~\cite{chen2021a}, transaction or runtime-behaviour graphs~\cite{cai2024,jiang2025,liang2025} and source code~\cite{chen2021b}. The X-SPIDE pipeline of \citet{pennella2025} adds explanation to detection: it reduces 99 features to a compact set, trains a gradient-boosted classifier on 7,446 labelled contracts, reaches a recall of 0.864, and explains its decisions with Shapley values and partial dependence plots.
+
+These studies, as far as we can establish, evaluate on random or stratified splits of a fixed dataset. Such a split measures \emph{snapshot accuracy}: how well a detector separates contracts drawn from the same pool as its training data. An operator needs \emph{deployed accuracy}: how well the detector separates contracts that arrive after it was trained, judged with labels that arrive late. The two coincide only if the contracts a detector meets next year resemble those it was trained on. In adversarial settings that assumption fails, and malware research has shown that ignoring it inflates reported performance~\cite{arp2024,barbero2022}. Scam contracts give three reasons to expect the same. Operators revise how they redistribute deposits. They hide payout logic inside contracts that resemble games or tokens; X-SPIDE traced most of its missed scams to this pattern~\cite{pennella2025}. And new families of legitimate contracts can come to resemble old scams. The X-SPIDE authors list performance decay and retraining as open work.
+
+Two properties of the setting make the problem harder than ordinary dataset shift. First, labels arrive late. A contract is usually confirmed as a scam only after an analyst has read its code or the scheme has collapsed, so evidence that recall is falling reaches the operator with a delay. This verification latency is known to change which learning strategies work for card fraud and data streams~\cite{dalpozzolo2018,grzenda2020}. Second, the detector is used through its explanations. Analysts read Shapley-value rankings to decide which contracts to inspect and to learn what a scam looks like. If the features at the top of those rankings are the ones an adversary changes, the explanations go stale with the model, and no static evaluation reveals it.
+
+Maintaining such a detector therefore raises two design questions: \emph{how much accuracy does a detector lose once it is deployed under drift and delayed labels}, and \emph{which maintenance policy recovers the most of it for a given retraining effort?} We break these into four research questions:
+\begin{description}[leftmargin=2.6em,style=sameline,font=\normalfont\bfseries]
+\item[RQ1] How much recall does a static detector lose under gradual, abrupt and combined drift?
+\item[RQ2] Which maintenance policy preserves the most recall when labels arrive one quarter late?
+\item[RQ3] How does the recall gained trade off against the number of retraining events?
+\item[RQ4] Which features drift most, and what does that imply for the detector's explanations?
+\end{description}
+RQ1 addresses the first design question; RQ2 and RQ3 address the second; RQ4 extends the second from the model to its explanations. Each is paired with a hypothesis in Section~\ref{sec:hyp}.
+
+Answering these questions requires contracts whose deployment time and label are both known, and drift whose type and onset are known. No single source provides both, so we combine two kinds of evidence and keep them apart throughout. A controlled simulation built from the real X-SPIDE contracts, rather than from assumed distributions, lets us set the type, timing and strength of drift exactly while keeping the real data's sparsity, dependence and scam signature. The released contracts themselves, ordered by the compiler metadata in their bytecode, then provide evidence in which the drift is not assumed. Simulation results describe how policies behave under drift of a specified form; real-data results describe one benchmark over the period it covers. We state which kind of evidence supports each claim and return to the limits of both in Section~\ref{sec:threats}.
+
+This article makes the following five contributions:
+\begin{itemize}
+\item \emph{A delay-respecting formulation and protocol.} We formulate detector maintenance as a choice among retraining policies under verification latency and a retraining budget (Section~\ref{sec:problem}), and give a chronological protocol in which no model learns from a label it could not yet have received (Algorithm~\ref{alg:protocol}).
+\item \emph{A drift generator built from real contracts.} We show that a parametric generator gets the real scam signature wrong, and replace it with one that partitions the 7,446 real benchmark contracts into quarters without reuse and injects gradual, abrupt or combined drift on top (Section~\ref{sec:generator}).
+\item \emph{A policy comparison that explains its ranking.} Over ten replications we compare seven policies, including threshold recalibration and two triggered variants that separate when a policy retrains from what it trains on, and show why the best policy depends on the type of drift (Sections~\ref{sec:rq2} and~\ref{sec:rq3}).
+\item \emph{Real-data evidence that snapshot accuracy overstates deployed accuracy.} On the real benchmark ordered by compiler era, recall falls from 0.868 under a random split to 0.115 forward in time, while AUC falls only to 0.837, and the benchmark's labels are confounded with era (Section~\ref{sec:realresults}).
+\item \emph{Measured explanation drift.} In simulation and on real data, Shapley rankings change beyond what random resampling produces, and the features most important to the detector shift most (Sections~\ref{sec:rq4} and~\ref{sec:realresults}).
+\end{itemize}
+
+Taken together, the results support the central claim of the article: snapshot accuracy is an optimistic bound on deployed accuracy. In simulation, a detector with a stationary recall of 0.795 retains between 0.219 and 0.508 unless it is maintained; on real contracts, recall falls from 0.868 to 0.115 across the first compiler-era transition, though not across the second. Both kinds of evidence show that retraining recovers most of the loss once labels of the new behaviour arrive, and that explanations must be refreshed with the model.
+
+The article is arranged as follows. Section~\ref{sec:related} reviews related work. Section~\ref{sec:problem} formalises the problem and states the hypotheses. Section~\ref{sec:framework} describes the protocol, generator, detector and policies. Section~\ref{sec:results} reports the results, Section~\ref{sec:discussion} discusses implications and threats to validity, and Section~\ref{sec:conclusion} concludes.
+
+\section{Related Work}\label{sec:related}
+
+We review three lines of work that this study joins: scam-contract detection, explanations for such detectors, and learning under drift with delayed labels. We close with temporal evaluation in adversarial domains and the resulting gap.
+
+\subsection{Investment Scam Contracts and Their Detection}
+
+\citet{bartoletti2020} gave the first systematic account of investment scam contracts on Ethereum. They characterised a scam by four properties: it redistributes money among investors, it receives money only from investors, an investor profits only if enough later investors join, and late investors bear a higher risk of loss. These criteria remain the basis for manual labelling. Investment scams belong to a wider family of cryptocurrency fraud that includes phishing, fake exchanges and fraudulent token sales~\cite{bartoletti2021,wu2022}.
+
+Detection methods differ chiefly in the evidence they use, and Table~\ref{tab:detectors} groups them accordingly. Code-based methods read the deployed bytecode or the source. \citet{chen2018,chen2019} combined opcode frequencies with account features and found that boosted trees separate the classes well. \citet{zheng2023} built a multi-view cascade ensemble that classifies a contract at creation time from static features only. SADPonzi~\cite{chen2021a} recovers investor-related transfer semantics by symbolic execution, and MTCformer~\cite{chen2021b} applies convolutional and transformer layers to tokenised syntax trees. \citet{liang2024,liang2025} argue that opcode statistics characterise these contracts poorly and instead classify graphs of runtime behaviour produced by simulated investment transactions.
+
+Transaction-based and hybrid methods model the movement of funds. \citet{zhang2022} combined bytecode, opcode and transaction features in an improved LightGBM model. \citet{fan2020,fan2021} addressed target leakage, prediction shift and duplicate contracts with ordered boosting and data enhancement. \citet{wang2021} trained an oversampled long short-term memory network, and \citet{qu2025} combined recurrent and transformer layers over time-series transaction features with hybrid sampling. Graph methods include heterogeneous feature augmentation~\cite{jin2022}, transaction semantic graphs~\cite{cai2024} and multi-view contrastive learning~\cite{jiang2025}. \citet{onu2023} and \citet{liu2026} compared classical learners and oversampling schemes on public benchmarks.
+
+Across this body of work, methodological effort has gone into richer representations and into class imbalance, while evaluation has remained almost uniformly a random or stratified split of one dataset. The two are not equally important for deployment. A gain of a few points of F1 on a random split shows that a representation separates the classes in the available sample; it does not show how the detector behaves a year after training, when operators have adapted to it. The fact that \citet{fan2020,fan2021} had to correct for leakage and duplicates within a single snapshot suggests that temporal leakage across snapshots is likely to be at least as consequential.
+
+\begin{table}[t]
+\caption{Representative scam-contract detectors, the evidence they use and how they were evaluated. ``Split'' denotes a random or stratified train--test split of a fixed dataset.}\label{tab:detectors}
+\small
+\begin{tabularx}{\textwidth}{@{}l X l l@{}}
+\toprule
+Study & Evidence and learner & Evaluation & Explanations\\
+\midrule
+\citet{chen2019} & Opcodes and accounts, boosted trees & Split & No\\
+\citet{chen2021a} & Symbolic execution & Labelled set & No\\
+\citet{zhang2022} & Bytecode, opcodes, transactions, LightGBM & Split & No\\
+\citet{zheng2023} & Static multi-view features, cascade ensemble & Split & No\\
+\citet{cai2024} & Transaction semantic graph & Split & No\\
+\citet{liang2025} & Runtime behaviour graph, graph network & Split & No\\
+\citet{qu2025} & Transaction time series, recurrent and transformer & Split & No\\
+\citet{pennella2025} & Opcodes and accounts, gradient boosting & Split & Shapley, partial dependence\\
+\midrule
+This study & Opcodes and accounts, gradient boosting & Chronological, & Drift of explained\\
+ & & delayed labels & features\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\subsection{Explanations for Scam Detectors}
+
+Few detectors explain their output. \citet{galletta2024} released 4,422 labelled contracts and used Shapley values to select a small set of informative features. X-SPIDE~\cite{pennella2025} extended this with recursive feature elimination, partial dependence plots and an analysis of misclassified contracts. Its explanations associate high frequencies of the CALLDATALOAD, SUB, MULMOD and SGT instructions with the storage of investor records and the computation of payouts. For tree ensembles, exact Shapley values can be computed in polynomial time, and \citet{lundberg2020} showed that local explanations can be aggregated to locate the features responsible for a deployed model's loss of performance. Both lines of work treat an explanation as a property of a fixed model on fixed data. Neither asks whether a ranking computed at training time remains valid once the data change, which matters most precisely where the explained features are those an adversary has reason to alter. That question is the subject of RQ4.
+
+\subsection{Learning under Concept Drift with Delayed Labels}
+
+Concept drift is a change over time in the joint distribution of inputs and labels~\cite{lu2019}. By how the change unfolds, drift is usually classed as sudden, gradual, incremental or recurring~\cite{gama2014}. Adaptation strategies are either blind, retraining on a schedule with all data, a sliding window or recency-weighted instances, or informed, retraining when a detector signals a change~\cite{lu2019}. Informed strategies use performance-aware detectors that track the error of the deployed model, such as DDM~\cite{gama2004}, ADWIN~\cite{bifet2007} and those reviewed by \citet{bayram2022}, or label-free detectors that compare input distributions~\cite{hinder2024}, for which the Kolmogorov--Smirnov test is a standard, incrementally computable choice~\cite{dosreis2016}.
+
+The type of drift matters for adaptation. \citet{li2024} trained a detector on synthetic streams of known drift type to recognise whether a drift was sudden, gradual or incremental and when it began, and showed that re-learning from the point this detector selected improved accuracy over established detectors on synthetic and real streams. Their study answers the question of \emph{how to adapt once the drift type is known} in a stream setting with prompt labels. Ours asks the batch counterpart under delayed labels: \emph{which retraining policy suits which drift type} when the operator learns of the drift only a quarter later.
+
+Verification latency complicates both. \citet{dalpozzolo2018} showed for card transactions that the delay between a transaction and its confirmed label shapes which learning strategy is effective, and proposed learning separately from delayed and early feedback. \citet{grzenda2020} proposed evaluation procedures for data streams that respect delayed labels, and \citet{castellani2022} studied how verification latency affects stream-based active learning. These studies share a common setting: streams of individually labelled events, a delay that is known, and a positive class that does not respond to the model. Scam contracts differ on the last point and on two others: the positive class is an adversary that adapts, positives are rare, and the operator relies on explanations as well as predictions.
+
+\subsection{Temporal Evaluation in Adversarial Domains}
+
+Malware detection research faced the same evaluation problem earlier. \citet{barbero2022} examined classification under drift with conformal evaluation and the rejection of low-confidence predictions. \citet{arp2024} listed temporal snooping, the use of information from the future during training, among the most frequent pitfalls of learning-based security research. Our protocol follows these recommendations and adds an explicit label delay, which neither study models.
+
+\subsection{Research Gap}
+
+The three lines of work meet without overlapping. Scam-contract detection supplies the feature space, the adversary and the reliance on explanations, but reports only snapshot accuracy. The drift and delayed-label literature supplies policies and evaluation principles, but has not been applied to an adaptive, rare positive class whose detector is consumed through its explanations. Malware research shows that the gap between snapshot and deployed accuracy is large in adversarial settings, but does not model label delay. To our knowledge, no study of scam-contract detection evaluates chronologically with delayed labels, compares maintenance policies, or asks whether the detector's explanations survive drift (Table~\ref{tab:detectors}). This article joins the three.
+
+\section{Problem Formulation}\label{sec:problem}
+
+This section turns the two design questions into a formal problem: data that arrive in quarters, labels that arrive one quarter late, and an operator who must choose a retraining policy under a budget. Table~\ref{tab:notation} summarises the notation.
+
+\begin{table}[t]
+\caption{Notation.}\label{tab:notation}
+\small
+\begin{tabular}{@{}ll@{}}
+\toprule
+Symbol & Meaning\\
+\midrule
+$Q$, $t$ & number of quarters ($Q=12$), quarter index\\
+$\mathcal{D}_t$ & contracts deployed in quarter $t$, with features and labels\\
+$\x\in\R^{99}$, $y\in\{0,1\}$ & feature vector, scam label\\
+$d$ & label delay in quarters ($d=1$)\\
+$\mathcal{L}_t$ & labelled data available when quarter $t$ is scored\\
+$\pi$, $\mathcal{T}^{\pi}_t$ & maintenance policy, its training set at quarter $t$\\
+$\omega_i$ & instance weight used in training\\
+$R_t$, $P_t$, $F1_t$ & recall, precision and F1 on quarter $t$\\
+$\bar R^{\pi}$ & mean recall of policy $\pi$ over test quarters 4 to 12\\
+$N^{\pi}$ & number of retraining events of policy $\pi$\\
+$\Delta^{\pi}$, $\eta^{\pi}$ & recall gain over the static model, gain per retraining event\\
+$\phi_j$, $D_{j,t}$ & Shapley value of feature $j$, drift statistic of feature $j$ at quarter $t$\\
+$\gamma$, $\kappa$ & strength of gradual ordering, share of scam signal kept under camouflage\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Data and Features}
+
+Contracts arrive over $Q=12$ quarters, and $\mathcal{D}_t=\{(\x_i,y_i)\}$ holds those deployed in quarter $t$, with $y_i=1$ for a scam. We adopt the feature configuration that performed best in X-SPIDE~\cite{pennella2025}, so that results transfer directly to that detector. Each $\x_i$ contains 76 weighted opcode frequencies from the deployed bytecode and 23 account and transaction features. For opcode counts $c_{i,1},\dots,c_{i,76}$, the weighted frequency of opcode $k$ is
+\begin{equation}\label{eq:opcode}
+x_{i,k} = 100\,\frac{c_{i,k}}{\sum_{j=1}^{76} c_{i,j}},
+\end{equation}
+so that the opcode part of every vector sums to 100~\cite{pennella2025}.
+
+\subsection{Drift and Delayed Labels}
+
+Concept drift between quarters $t$ and $t'$ is present when
+\begin{equation}\label{eq:drift}
+P_t(\x,y)\neq P_{t'}(\x,y).
+\end{equation}
+Writing $P(\x,y)=P(\x)P(y\mid\x)$, the change may lie in the input distribution, in the decision boundary or in both~\cite{lu2019}. Camouflage affects both: scam contracts move towards the region occupied by benign ones, which alters $P(\x)$ and blurs $P(y\mid\x)$.
+
+Labels become available $d$ quarters after deployment. A model that scores quarter $t$ may therefore learn only from
+\begin{equation}\label{eq:labelled}
+\mathcal{L}_t=\bigcup_{s=1}^{t-d}\mathcal{D}_s,
+\end{equation}
+which encodes the verification latency studied by \citet{dalpozzolo2018} and \citet{grzenda2020}. We set $d=1$, train the first model on quarters 1 to 3 and score quarters 4 to 12.
+
+\subsection{Maintenance as a Budgeted Policy Choice}
+
+A maintenance policy $\pi$ decides at each test quarter whether to retrain and, if so, on which data and with which instance weights. Let $\bar R^{\pi}$ be its mean recall over the test quarters and $N^{\pi}$ the number of retraining events it triggers. An operator with a retraining budget $B$ seeks
+\begin{equation}\label{eq:budget}
+\pi^{\star}=\arg\max_{\pi\in\Pi}\bar R^{\pi}\quad\text{subject to}\quad N^{\pi}\le B,
+\end{equation}
+over a set $\Pi$ of candidate policies. Recall is the primary objective because a missed scam costs investors money while a false alert costs an analyst time. Precision and F1 are reported as secondary measures, since the cost of false alerts is not negligible. We do not fix $B$ in advance. Instead we trace the trade-off between $\bar R^{\pi}$ and $N^{\pi}$ across policies, which tells the operator which policy is preferable for any budget (Section~\ref{sec:rq3}).
+
+\subsection{Hypotheses}\label{sec:hyp}
+
+Each research question is paired with one hypothesis, stated together with the result we expect.
+\begin{description}[leftmargin=0pt,font=\normalfont\bfseries]
+\item[H1 (RQ1, RQ2).] In every drifting scenario, each retraining policy attains a higher mean recall than the static model. \emph{We expect this to hold by design once drift is injected; its role is to calibrate the size of the loss rather than to test a surprising claim.}
+\item[H2 (RQ2).] Policies that keep the full labelled history attain higher recall than a short sliding window when drift is abrupt. \emph{We expect the window to suffer because, with a one-quarter delay, it contains few labelled examples of the new behaviour.}
+\item[H3 (RQ3).] A policy that retrains only when monitored recall falls achieves a larger recall gain per retraining event than periodic retraining, at the cost of a smaller total gain. \emph{We expect fewer, better-timed refits, delayed by at least one quarter.}
+\item[H4 (RQ4).] The features ranked highest by Shapley value at training time shift more under drift than lower-ranked features. \emph{We expect this because an adversary seeking evasion has most reason to alter the most diagnostic features.}
+\item[H5 (RQ1, real data).] On real contracts, a detector evaluated forward in time attains lower recall than the same detector evaluated on a random split of equal size and class balance. \emph{We expect this if real scam behaviour changes over time.}
+\item[H6 (RQ2, real data).] Recalibrating the decision threshold on newly labelled contracts recovers part of the recall lost to drift, but less than retraining on the same labels. \emph{We expect this if ranking quality survives drift better than the threshold does.}
+\end{description}
+In simulation, H1--H4 and H6 are tested with Friedman tests across policies and Holm-corrected paired Wilcoxon tests over ten seeds, with rank-biserial effect sizes, and H4 is tested against the stationary control as a baseline for chance variation. On real data, H5 is assessed with stratified bootstrap confidence intervals, H6 with paired Wilcoxon tests over repeated splits, and H4 against random splits of the pooled data (Section~\ref{sec:realresults}).
+
+\section{Experimental Framework}\label{sec:framework}
+
+The framework has four parts, shown in Figure~\ref{fig:framework}. A generator builds twelve quarters from the real benchmark contracts and injects drift of a chosen form; a maintenance policy decides at each test quarter whether and how to refit; a fixed detector scores each quarter; and an evaluation records detection quality and the drift of the features that explain the detector. Policies differ only in which labelled data they train on, when they retrain and which threshold they apply; everything else is held constant.
+
+\begin{figure}[t]
+\centering
+\begin{tikzpicture}[font=\scriptsize, node distance=4mm and 5mm,
+ box/.style={draw, rounded corners=2pt, align=center, minimum height=11mm, text width=19mm, fill=#1},
+ arr/.style={-{Stealth[length=1.8mm]}, thick}]
+\node[box=blue!8] (gen) {\textbf{Generator}\\7,446 real contracts,\\12 quarters, drift\\injected};
+\node[box=blue!8, right=of gen] (feat) {\textbf{Features}\\76 weighted opcodes\\+ 23 account};
+\node[box=orange!12, right=of feat] (pol) {\textbf{Maintenance policy}\\7 policies: when to\\refit, on what data,\\which threshold};
+\node[box=green!10, right=of pol] (det) {\textbf{Detector}\\gradient boosting,\\balanced weights};
+\node[box=green!10, right=of det] (ev) {\textbf{Evaluation}\\recall, precision,\\AUC, refits};
+\node[box=gray!10, below=6mm of pol] (lab) {\textbf{Labelled history}\\quarters $1,\dots,t-1$};
+\node[box=red!8, below=6mm of ev] (xd) {\textbf{Explanation drift}\\Shapley rankings,\\excess KS shift};
+\draw[arr] (gen)--(feat); \draw[arr] (feat)--(pol); \draw[arr] (pol)--(det); \draw[arr] (det)--(ev);
+\draw[arr] (lab)--(pol); \draw[arr] (ev)--(xd);
+\draw[arr, dashed] (det.south) |- node[pos=0.25, right, align=left]{labels of $t$\\at $t+1$} (lab.east);
+\end{tikzpicture}
+\caption{Experimental framework. The dashed arrow carries the one-quarter label delay of Eq.~\eqref{eq:labelled}. The same detector and evaluation are applied to real contracts ordered by compiler era (Section~\ref{sec:realdata}).}\label{fig:framework}
+\end{figure}
+
+\subsection{Chronological Protocol}
+
+A protocol that allows a model to see any label from the quarter it scores, or later, measures snapshot rather than deployed accuracy. Algorithm~\ref{alg:protocol} prevents this: the model that scores quarter $t$ has seen no label from quarter $t$ or later, which rules out the temporal snooping described by \citet{arp2024}. Every policy starts from the same initial model and uses the same learner settings.
+
+\begin{algorithm}[t]
+\caption{Chronological evaluation of a maintenance policy under label delay}\label{alg:protocol}
+\KwIn{quarterly batches $\mathcal{D}_1,\dots,\mathcal{D}_Q$; policy $\pi$; delay $d$; threshold $\theta=0.5$}
+\KwOut{per-quarter measures and number of retraining events $N$}
+$f\leftarrow\textsc{Train}(\mathcal{D}_1\cup\mathcal{D}_2\cup\mathcal{D}_3,\ \omega=1)$;\ $N\leftarrow0$\;
+\For{$t=4,\dots,Q$}{
+  $\mathcal{L}_t\leftarrow\bigcup_{s=1}^{t-d}\mathcal{D}_s$ \tcp*{labels released so far, Eq. (3)}
+  \If{$\pi.\textsc{Retrain}(t,\mathcal{L}_t,f)$}{
+    $(\mathcal{T},\omega)\leftarrow\pi.\textsc{Select}(t,\mathcal{L}_t)$ \tcp*{Eqs. (11)--(14)}
+    $f\leftarrow\textsc{Train}(\mathcal{T},\omega)$;\ $N\leftarrow N+1$\;
+  }
+  $\theta\leftarrow\pi.\textsc{Threshold}(f,\mathcal{D}_{t-d})$ \tcp*{0.5 except under recalibration}
+  $\hat y_i\leftarrow\mathbb{1}[\hat p_f(\x_i)\ge\theta]$ for all $(\x_i,\cdot)\in\mathcal{D}_t$ \tcp*{labels of $\mathcal{D}_t$ not used}
+  record $R_t$, $P_t$, $F1_t$, ROC AUC and PR AUC on $\mathcal{D}_t$\;
+}
+\Return per-quarter measures and $N$\;
+\end{algorithm}
+
+\subsection{A Drift Generator Built from Real Contracts}\label{sec:generator}
+
+A study of maintenance policies needs drift whose type, onset and strength are known, which a single real dataset cannot supply. The usual answer is a parametric generator that draws feature vectors from assumed distributions. We first built such a generator, drawing opcode profiles from a Dirichlet distribution with log-normal noise and multiplying the instructions that X-SPIDE's Shapley analysis ranks highest. It failed a direct comparison with the released data (Table~\ref{tab:fidelity}). For all four instructions it emphasised, the real ratio of scam to benign mean frequency runs opposite to its multiplier. SGT and MULMOD, which it tripled, occur in only 3.5\% and 5.1\% of real scam contracts. And half of all real opcode values (50.3\%) are exactly zero, which a Dirichlet base cannot produce. A generator that gets the sign of the scam signature wrong cannot support conclusions about scam detectors, so we built the generator from the real contracts themselves.
+
+\begin{table}[t]
+\caption{Why the generator is built from real contracts: the scam signature assumed by a parametric generator and measured on the released X-SPIDE data (deployed bytecode, weighted frequencies of Eq.~\eqref{eq:opcode}). A real ratio below one means scams use the instruction less than benign contracts.}\label{tab:fidelity}
+\small
+\begin{tabular}{@{}lccccc@{}}
+\toprule
+Opcode & Parametric & Real ratio & Scams with & Benign with & KS, scam\\
+ & multiplier & of means & opcode (\%) & opcode (\%) & vs.\ benign\\
+\midrule
+CALLDATALOAD & 1.8 & 0.614 & 99.7 & 99.5 & 0.461\\
+SGT & 3.0 & 0.458 & 3.5 & 6.3 & 0.029\\
+MULMOD & 3.0 & 0.612 & 5.1 & 4.7 & 0.010\\
+GASLIMIT & 0.5 & 3.879 & 19.4 & 5.6 & 0.138\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Base data} The generator starts from the 7,446 contracts released with X-SPIDE~\cite{pennella2025} (commit \texttt{dcf6027}; 880 scams, 11.82\%). The released opcode features are counts, which we convert to weighted frequencies with Eq.~\eqref{eq:opcode}; account features are used as released. Each run partitions the contracts into $Q=12$ quarters \emph{without replacement}, keeping the scam share at 11.82\% in every quarter. Every real contract therefore appears exactly once per run, so no contract can appear in both a training and a test quarter, and the real sparsity, feature dependence and scam signature are preserved by construction.
+
+\paragraph{Stationary control} Contracts are assigned to quarters uniformly at random.
+
+\paragraph{Gradual evolution} Real scam contracts are heterogeneous, and the generator turns that heterogeneity into gradual drift. Let $z_i$ be the standardised score of scam contract $i$ on the first principal component of the scam contracts' opcode profiles. Scams are sorted by
+\begin{equation}\label{eq:gradual}
+k_i=\gamma z_i+\sqrt{1-\gamma^2}\,\varepsilon_i,\qquad \varepsilon_i\sim\mathcal{N}(0,1),\qquad \gamma=0.9,
+\end{equation}
+and cut into twelve consecutive blocks, so early quarters hold one end of the real scam population and late quarters the other. On the released data this component tracks compiler era closely (point-biserial correlation 0.73 with the presence of compiler metadata), so the drift follows how real scam code changed. From quarter 4, a share of benign contracts that grows linearly to 25\% by quarter 12 copies 60\% of the opcode profile of an early-quarter scam,
+\begin{equation}\label{eq:lookalike}
+\x^{\text{op}}_b\leftarrow0.6\,\x^{\text{op}}_s+0.4\,\x^{\text{op}}_b,
+\end{equation}
+representing new games and tokens that resemble earlier scams. A convex mix of two weighted-frequency vectors still sums to 100.
+
+\paragraph{Abrupt camouflage} To model schemes that hide inside harmless-looking contracts, the pattern behind most X-SPIDE false negatives~\cite{pennella2025}, every scam deployed from quarter 7 onwards is mixed with a benign contract $b$ drawn from the same quarter:
+\begin{equation}\label{eq:abrupt}
+\x^{\text{op}}_s\leftarrow\kappa\,\x^{\text{op}}_s+(1-\kappa)\,\x^{\text{op}}_b,\qquad \log(1+\x^{\text{acc}}_s)\leftarrow\kappa\log(1+\x^{\text{acc}}_s)+(1-\kappa)\log(1+\x^{\text{acc}}_b),\qquad \kappa=0.45,
+\end{equation}
+so that a camouflaged scam keeps 45\% of its own signal. Account features are mixed on a logarithmic scale because they are heavy-tailed.
+
+\paragraph{Combined} The combined scenario applies both mechanisms. In the taxonomy of \citet{gama2014}, the gradual scenario is incremental drift of the scam population with a growing set of benign look-alikes, and the abrupt scenario is a sudden drift; as in \citet{li2024}, recurring drift is not modelled. Each scenario is replicated with ten seeds, each drawing a new partition, new look-alikes and new camouflage donors. Table~\ref{tab:settings} lists the settings.
+
+\paragraph{Generator check} For every scenario, quarters hold 620--622 contracts with a scam share of 11.76--11.92\%. Exactly zero opcode values make up 49.4--50.3\% of the generated data, against 50.3\% in the released data. The median Kolmogorov--Smirnov shift of scam features between quarters 1--3 and 10--12 is 0.056 in the stationary control, against 0.204, 0.145 and 0.280 in the gradual, abrupt and combined scenarios.
+
+\begin{table}[t]
+\caption{Generator and protocol settings.}\label{tab:settings}
+\small
+\begin{tabularx}{\textwidth}{@{}l X@{}}
+\toprule
+Setting & Value\\
+\midrule
+Base data & 7,446 real X-SPIDE contracts (880 scams), each used once per run\\
+Quarters and scam share & $Q=12$; 11.82\% in every quarter\\
+Features & 76 weighted opcodes, 23 account features\\
+Gradual: ordering strength $\gamma$, Eq.~\eqref{eq:gradual} & 0.9\\
+Gradual: benign look-alikes, Eq.~\eqref{eq:lookalike} & from quarter 4, up to 25\% of benign contracts, copying 60\%\\
+Abrupt: signal kept $\kappa$, Eq.~\eqref{eq:abrupt} & 0.45, from quarter 7\\
+Label delay $d$, Eq.~\eqref{eq:labelled} & 1 quarter\\
+Initial training and test quarters & 1--3 and 4--12\\
+Replications & 10 seeds per scenario\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+\paragraph{Scope} Building on real contracts removes the fidelity problems of a parametric generator but not the main limit of simulation. The \emph{form} of drift is still assumed: the scenarios are plausible models of adversarial change, informed by the X-SPIDE error analysis, and results should be read as statements about how policies respond to drift of that form. Section~\ref{sec:realdata} supplies evidence in which the drift is not assumed.
+
+\subsection{Real-Data Evaluation}\label{sec:realdata}
+
+\paragraph{Ordering by compiler era} The released data carry no deployment timestamps, but deployed bytecode ends with compiler metadata whose format changed with compiler releases. According to the Solidity changelog\footnote{\url{https://github.com/ethereum/solidity/blob/develop/Changelog.md}}, solc 0.4.7 (released 15 December 2016) began appending a Swarm metadata hash, and solc 0.5.9 (28 May 2019) began encoding the compiler version. This defines three eras. E1 has no metadata hash and was compiled by earlier compilers or other languages (1,029 contracts, 285 scams). E2 has a hash without a version tag: solc 0.4.7--0.5.8, deployed on or after 15 December 2016 (6,281 contracts, 520 scams). E3 carries a version tag: solc 0.5.9 or later, deployed on or after 28 May 2019 (136 contracts, 75 scams; observed versions 0.5.9--0.6.8). The bounds for E2 and E3 are hard lower bounds; E1 is older in practice but not provably so, and the ordering does not date contracts within an era.
+
+\paragraph{Features} The released account features summarise each contract's full transaction history, which a detector deployed at creation time could not have observed. Every real-data analysis is therefore reported both with all 99 features and with the 76 opcode features alone.
+
+\paragraph{Designs} \emph{Forward} splits train on earlier eras and test on a later one: E1$\to$E2 and E1+E2$\to$E3. Each is paired with a \emph{random counterpart} that draws, ten times, a training set with the same size and class counts from the pooled eras and tests on the rest, so that differences reflect time order rather than sample size or class balance. To compare recalibration with retraining, a stratified 20\% of E2 serves as the first labels to arrive and the remaining 80\% (5,025 contracts, 416 scams) as the test set, over ten splits, comparing the E1 model at threshold 0.5, the same model with its threshold recalibrated, retraining on E1 plus the new labels, and retraining on the new labels only.
+
+\subsection{Detector}\label{sec:detector}
+
+Tree ensembles remain a strong default for tabular data~\cite{shwartz2022}, and gradient boosting is the learner X-SPIDE selected~\cite{pennella2025}. We use histogram-based gradient boosting from scikit-learn, which follows the LightGBM design used in earlier scam detectors~\cite{zhang2022}. The model is an additive ensemble of $M$ regression trees $h_m$,
+\begin{equation}\label{eq:gbm}
+F_M(\x)=F_0+\eta\sum_{m=1}^{M}h_m(\x),\qquad \hat p(\x)=\frac{1}{1+e^{-F_M(\x)}},
+\end{equation}
+and a contract is flagged when $\hat p(\x)\ge\theta$. Each tree fits the negative gradient of the weighted logistic loss
+\begin{equation}\label{eq:loss}
+\ell=-\sum_i w_{y_i}\,\omega_i\Big[y_i\log\hat p(\x_i)+(1-y_i)\log\big(1-\hat p(\x_i)\big)\Big],
+\end{equation}
+where $w_y=n/(2n_y)$ balances the classes and $\omega_i$ is a recency weight that equals one except under the recency-weighted policies. We use $M=40$ iterations, learning rate $\eta=0.2$, 15 leaves per tree, 32 histogram bins and an L2 penalty of 1, identical for every policy, scenario and real-data analysis, so that comparisons isolate the maintenance decision.
+
+\subsection{Maintenance Policies}
+
+The policies span blind adaptation, which retrains on a schedule, informed adaptation, which retrains when a monitor signals a loss~\cite{lu2019}, and threshold recalibration, which changes no model at all. With window length $W=3$, the training sets are
+\begin{align}
+\mathcal{T}^{\text{static}}_t&=\mathcal{D}_1\cup\mathcal{D}_2\cup\mathcal{D}_3,\label{eq:static}\\
+\mathcal{T}^{\text{cum}}_t&=\mathcal{L}_t,\label{eq:cum}\\
+\mathcal{T}^{\text{win}}_t&=\bigcup_{s=t-d-W+1}^{t-d}\mathcal{D}_s,\label{eq:win}
+\end{align}
+and the recency-weighted policy trains on $\mathcal{L}_t$ with weights
+\begin{equation}\label{eq:recency}
+\omega_i=2^{-(t-d-s)/h},\qquad h=2,
+\end{equation}
+for a contract from quarter $s$, so that a quarter loses half its influence every two quarters. The seven policies are:
+\begin{itemize}
+\item \emph{static}, which never updates \eqref{eq:static} and corresponds to the single-snapshot deployment that a random split implicitly assumes;
+\item \emph{static with recalibration}, which keeps the static model but resets its threshold each quarter to the value that maximises F1 on the most recent labelled quarter;
+\item \emph{cumulative} \eqref{eq:cum}, \emph{window} \eqref{eq:win} and \emph{recency-weighted} \eqref{eq:recency}, which retrain every quarter;
+\item \emph{triggered (window)} and \emph{triggered (recency)}, which keep their model until a performance monitor reports a drop~\cite{bayram2022} and then retrain on the window or on the recency-weighted history.
+\end{itemize}
+A triggered policy retrains at quarter $t$ if
+\begin{equation}\label{eq:trigger}
+R^{\text{ref}}-R_{t-d}(f)>\tau,\qquad \tau=0.10,
+\end{equation}
+where $R_{t-d}(f)$ is the recall of its current model on the most recent labelled quarter and $R^{\text{ref}}$ is that model's reference recall, estimated by five-fold out-of-fold prediction on its own training data so that it is not inflated by contracts the model has already seen. Pairing the two triggered policies separates the effect of \emph{when} a policy retrains from the effect of \emph{what} it trains on. We refer to the cumulative and recency-weighted policies as \emph{history-keeping}.
+
+\paragraph{Choice of baselines} Stream detectors such as DDM~\cite{gama2004} and ADWIN~\cite{bifet2007} monitor an error signal instance by instance and assume that each label arrives soon after its prediction. Here labels arrive a quarter at a time and one quarter late, so the only error signal available at a decision point is the recall on the most recent labelled quarter, which is exactly what Eq.~\eqref{eq:trigger} monitors.
+
+\paragraph{Cost of maintenance} The three periodic policies retrain at every test quarter ($N^{\pi}=9$); static and recalibrated policies never retrain. Measured in quarters of data per refit, the history-keeping policies process $\sum_{t=4}^{12}(t-1)=63$ quarter-loads over the horizon, against $9\times3=27$ for the window.
+
+\subsection{Evaluation Measures and Statistical Analysis}
+
+For each quarter we compute recall, precision and F1~\cite{rainio2024},
+\begin{equation}\label{eq:metrics}
+R_t=\frac{TP_t}{TP_t+FN_t},\qquad P_t=\frac{TP_t}{TP_t+FP_t},\qquad F1_t=\frac{2P_tR_t}{P_t+R_t},
+\end{equation}
+together with ROC AUC and PR AUC. For each seed and policy, measures are averaged over the nine test quarters,
+\begin{equation}\label{eq:meanrecall}
+\bar R^{\pi}=\frac{1}{9}\sum_{t=4}^{12}R^{\pi}_t,
+\end{equation}
+and we report the mean and sample standard deviation across seeds. Three derived quantities summarise each policy:
+\begin{equation}\label{eq:derived}
+\Delta^{\pi}=\bar R^{\pi}-\bar R^{\text{static}},\qquad \eta^{\pi}=\frac{\Delta^{\pi}}{N^{\pi}},\qquad \rho=1-\frac{\bar R^{\text{static}}_{\text{drift}}}{\bar R^{\text{static}}_{\text{stationary}}}.
+\end{equation}
+
+\paragraph{Tests} Within each scenario, the six non-static policies are compared by a Friedman test with seeds as blocks, summarised by Kendall's $W$. Pairs of policies, and each policy against the static model, are compared by two-sided paired Wilcoxon signed-rank tests on the per-seed values of \eqref{eq:meanrecall}~\cite{rainio2024}, with Holm's correction within each family and the matched-pairs rank-biserial correlation $r$ as effect size. With ten pairs the smallest attainable two-sided $p$-value is $2/2^{10}\approx0.002$. On real data, single forward evaluations carry 95\% confidence intervals from 2,000 stratified bootstrap resamples, repeated splits are compared with Wilcoxon tests, and the association between era and label is tested with a $\chi^2$ test and Cram\'er's $V$.
+
+\subsection{Explanation Drift}
+
+An explanation ranking is useful to an analyst only while the model it explains and the features it ranks keep their behaviour. For a model $f$, feature set $F$ and contract $\x$, the Shapley value of feature $j$ is
+\begin{equation}\label{eq:shapley}
+\phi_j=\sum_{S\subseteq F\setminus\{j\}}\frac{|S|!\,(|F|-|S|-1)!}{|F|!}\big[f_{S\cup\{j\}}(\x)-f_S(\x)\big],
+\end{equation}
+computed exactly for tree ensembles with TreeExplainer~\cite{lundberg2020}. We rank features by mean absolute Shapley value and measure two things. \emph{Ranking stability} is Kendall's $\tau$ between the rankings of the initial model and of the cumulative model at the last quarter (simulation), or between models trained on E1 and on E2 (real data). \emph{Feature shift} is the two-sample Kolmogorov--Smirnov statistic between scam contracts of the initial period and of quarter $t$,
+\begin{equation}\label{eq:ks}
+D_{j,t}=\sup_z\big|F_{j,0}(z)-F_{j,t}(z)\big|.
+\end{equation}
+KS statistics fluctuate by chance even without drift, and more for features that are rarely zero, which also tend to be the important ones. We therefore test H4 on the \emph{excess} shift: $D_{j,t}$ minus its value in the stationary control (simulation), or minus its mean over twenty random splits of the pooled eras (real data). Ranking stability is judged against the same baselines.
+
+\subsection{Reproducibility}
+
+All code and data are released together (Section~\ref{sec:availability}): the generator, the simulation and its analysis, the real-data analysis, the figure script, the raw per-quarter outputs of every run, and every table as a file. A further script applies Algorithm~\ref{alg:protocol} to real quarterly periods once creation timestamps are attached to the released contracts, with a BigQuery query and an Etherscan script to obtain them. The full simulation takes 11.5 minutes and the real-data analysis 2.4 minutes on two processor cores.
+
+\section{Results}\label{sec:results}
+
+Each subsection answers one research question in a fixed order: the expectation from Section~\ref{sec:hyp}, the setting, what was observed, and how we interpret it. Sections~\ref{sec:rq1sim} to~\ref{sec:rq4} report the simulation, whose numbers describe how policies respond to drift of the stated form; Section~\ref{sec:realresults} reports evidence from real contracts, and Section~\ref{sec:concord} sets the two side by side.
+
+\begin{table}[t]
+\caption{Mean recall over test quarters 4 to 12 (mean $\pm$ standard deviation across ten seeds). Bold marks the highest value in each scenario. Recal.\ = static model with threshold recalibration; Trig.\ = triggered retraining.}\label{tab:recall}
+\footnotesize\setlength{\tabcolsep}{2.6pt}
+\begin{tabular}{@{}lccccccc@{}}
+\toprule
+Scenario & Static & Recal. & Cumulative & Window & Recency & Trig.\ (window) & Trig.\ (recency)\\
+\midrule
+Stationary & $0.795\pm.019$ & $0.747\pm.016$ & $\mathbf{0.856\pm.013}$ & $0.802\pm.009$ & $0.849\pm.014$ & $0.795\pm.019$ & $0.795\pm.019$\\
+Gradual & $0.299\pm.025$ & $0.595\pm.044$ & $0.708\pm.011$ & $0.734\pm.014$ & $\mathbf{0.740\pm.011}$ & $0.707\pm.010$ & $0.734\pm.009$\\
+Abrupt & $0.508\pm.034$ & $0.615\pm.023$ & $0.819\pm.013$ & $0.805\pm.013$ & $\mathbf{0.830\pm.015}$ & $0.749\pm.013$ & $0.763\pm.021$\\
+Combined & $0.219\pm.017$ & $0.596\pm.057$ & $0.697\pm.016$ & $\mathbf{0.738\pm.011}$ & $0.729\pm.013$ & $0.691\pm.025$ & $0.704\pm.016$\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=\textwidth]{figs/fig_recall.png}
+\caption{Mean recall over test quarters 4 to 12 by policy and scenario. Points are seeds (ten per policy); vertical bars are means; the dotted line marks the static model in the stationary control.}\label{fig:recall}
+\end{figure}
+
+\subsection{RQ1: The Cost of Ignoring Drift}\label{sec:rq1sim}
+
+\paragraph{Expectation} H1 predicts that a frozen detector loses recall in every drifting scenario. The question is how much, and whether the loss lies in ranking or in the decision threshold.
+
+\paragraph{Setting} Static policy \eqref{eq:static}; four scenarios; ten seeds.
+
+\paragraph{Observation} In the stationary control the static model reaches a mean recall of 0.795, precision 0.819 and ROC AUC 0.963 (Table~\ref{tab:recall}). Once drift begins, recall falls to 0.299 under gradual drift, 0.508 under abrupt camouflage and 0.219 under combined drift: relative losses $\rho$ of 62.4\%, 36.0\% and 72.4\%. The decay is progressive under gradual drift, from 0.735 in quarter 4 to 0.003 in quarter 12, and sudden under camouflage, from 0.791 in quarter 6 to 0.374 in quarter 7 (Figure~\ref{fig:trajectories}). Ranking quality degrades unevenly: under camouflage the static model keeps a ROC AUC of 0.913 while its recall is 0.508, whereas under gradual and combined drift its AUC falls to 0.776 and 0.654.
+
+\paragraph{Interpretation} The stationary recall of 0.795 is close to the 0.864 that X-SPIDE reported on a random split, so the simulated task is of realistic difficulty. Under the drift modelled here, snapshot accuracy overstates deployed accuracy by a factor of 1.6 to 3.6. The two kinds of drift damage the detector differently. Camouflage mainly moves scams across a fixed threshold, so the model still ranks them well. Gradual evolution changes what scams look like, so the learned representation itself goes out of date.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.92\textwidth]{figs/fig_trajectories.png}
+\caption{Recall per test quarter, mean and standard deviation over ten seeds, for five of the seven policies (the cumulative and triggered-window policies lie close to the recency-weighted and triggered-recency curves). The dashed line marks the onset of camouflage in quarter 7.}\label{fig:trajectories}
+\end{figure}
+
+\subsection{RQ2: Comparison of Maintenance Policies}\label{sec:rq2}
+
+\paragraph{Expectation} H1 predicts that every retraining policy beats the static model; H2 predicts that history-keeping policies beat the short window when drift is abrupt; H6 predicts that recalibration recovers part of the loss, but less than retraining.
+
+\paragraph{Setting} Seven policies, four scenarios, ten seeds; Friedman tests and Holm-corrected Wilcoxon tests.
+
+\begin{table}[t]
+\caption{Recall gain over the static model $\Delta^{\pi}$, mean number of retraining events $N^{\pi}$ and gain per event $\eta^{\pi}$, Eq.~\eqref{eq:derived}, in the drifting scenarios. Every gain is positive in all ten seeds (Wilcoxon $p=0.002$, Holm-adjusted $p=0.012$, $r=1.0$). Bold marks the largest $\Delta^{\pi}$ and $\eta^{\pi}$ per scenario.}\label{tab:gains}
+\small
+\begin{tabular}{@{}lccccccccc@{}}
+\toprule
+ & \multicolumn{3}{c}{Gradual} & \multicolumn{3}{c}{Abrupt} & \multicolumn{3}{c}{Combined}\\
+\cmidrule(lr){2-4}\cmidrule(lr){5-7}\cmidrule(l){8-10}
+Policy & $\Delta^{\pi}$ & $N^{\pi}$ & $\eta^{\pi}$ & $\Delta^{\pi}$ & $N^{\pi}$ & $\eta^{\pi}$ & $\Delta^{\pi}$ & $N^{\pi}$ & $\eta^{\pi}$\\
+\midrule
+Recalibration & 0.296 & 0 & -- & 0.107 & 0 & -- & 0.377 & 0 & --\\
+Cumulative & 0.409 & 9 & 0.045 & 0.310 & 9 & 0.034 & 0.478 & 9 & 0.053\\
+Window & 0.435 & 9 & 0.048 & 0.297 & 9 & 0.033 & \textbf{0.519} & 9 & 0.058\\
+Recency & \textbf{0.441} & 9 & 0.049 & \textbf{0.321} & 9 & 0.036 & 0.510 & 9 & 0.057\\
+Trig.\ (window) & 0.408 & 5.1 & \textbf{0.080} & 0.241 & 1.0 & 0.241 & 0.472 & 4.4 & \textbf{0.107}\\
+Trig.\ (recency) & 0.435 & 7.1 & 0.061 & 0.255 & 1.0 & \textbf{0.255} & 0.485 & 5.5 & 0.088\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Observation} Every non-static policy improves on the static model in every drifting scenario and every seed (Table~\ref{tab:gains}). The policies differ significantly within every scenario (Friedman $\chi^2=41.1$--49.1, $p<10^{-7}$, Kendall's $W=0.82$--0.98). Recency-weighted retraining has the highest mean recall under gradual drift (0.740) and camouflage (0.830); under combined drift the window is highest (0.738) but does not differ significantly from recency weighting (0.729). Under camouflage, both history-keeping policies beat the window (recency by 0.025, cumulative by 0.014; Holm-adjusted $p=0.029$). Under gradual and combined drift the order reverses for cumulative retraining, which trails the window by 0.026 and 0.041 (adjusted $p=0.029$), while recency weighting matches the window. Recalibration recovers 0.107 to 0.377 of recall but trails every retraining policy in every drifting scenario (adjusted $p=0.029$), and in the stationary control it lowers recall by 0.048. Without drift, cumulative and recency-weighted retraining gain 0.062 and 0.054 from the extra data, the window gains nothing significant (0.007, adjusted $p=0.70$), and neither triggered policy ever fires. Higher recall is not bought with precision: under combined drift the window reaches a precision of 0.782 and the recency-weighted policy 0.699, against 0.264 for the static model.
+
+\paragraph{Interpretation} H1 and H6 are supported. H2 is supported for camouflage but not as a general rule. A window that keeps only the last three labelled quarters is the right choice when the scam population keeps moving, and the wrong one right after an abrupt change, when label delay leaves it holding mostly pre-change data. Recency weighting combines the two strengths: it keeps the history but lets the newest quarters dominate, and it was never significantly worse than the best policy in any drifting scenario. Recalibration is a useful stopgap under camouflage, where ranking survives, but not a substitute for retraining.
+
+\subsection{RQ3: Cost and Benefit of Retraining}\label{sec:rq3}
+
+\paragraph{Expectation} H3 predicts that triggered retraining is the most efficient per refit but recovers less in total.
+
+\paragraph{Setting} Gain $\Delta^{\pi}$ against retraining events $N^{\pi}$ (Table~\ref{tab:gains}, Figure~\ref{fig:cost}).
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figs/fig_cost.png}
+\caption{Cost and benefit of retraining in the drifting scenarios. (a) Recall gain over the static model against the mean number of retraining events; colour denotes the policy as in Figure~\ref{fig:recall}, shape the scenario. (b) Gain per retraining event, $\eta^{\pi}$, on a logarithmic scale.}\label{fig:cost}
+\end{figure}
+
+\paragraph{Observation} The triggered policies retrain 1.0 to 7.1 times, against nine times for the periodic policies, and have the highest gain per event in every drifting scenario: 0.080 to 0.255, against 0.033 to 0.058 for periodic retraining. Their total gain is lower, most clearly under camouflage, where the trigger fires exactly once (after the labels of quarter 7 arrive) and recovers 0.241 against 0.321 for recency weighting. At quarter 8 the triggered model matches the periodic ones (0.831 against 0.836), but by quarter 12 it trails them (0.769 against 0.939) because it is not refreshed again. Retraining on the recency-weighted history when triggered beats retraining on the window by 0.014 under camouflage and 0.027 under gradual drift (adjusted $p=0.029$).
+
+\paragraph{Interpretation} H3 is supported. A recall trigger spends its refits where they matter, but it reacts only to a drop it can see, so it under-reacts to slow improvement opportunities and cannot act before delayed labels arrive. The comparison of the two triggered policies shows that what a policy trains on matters as well as when it retrains: the same trigger gains more when it refits on the weighted history. For an operator who solves \eqref{eq:budget} with a budget of a few refits, triggered retraining on the recency-weighted history is the natural choice; with a budget of nine, recency-weighted retraining at every quarter dominates.
+
+\subsection{Recovery after Camouflage}
+
+\paragraph{Observation} At the onset of camouflage, every policy falls: to 0.35--0.49 under abrupt drift and to 0.04--0.13 under combined drift in quarter 7 (Figure~\ref{fig:trajectories}). One quarter later, once the first camouflaged labels have arrived, the retraining policies recover to 0.80--0.84 and 0.66--0.73, and by quarter 12 the periodic policies reach 0.90--0.94 in both scenarios, while the static model stays at 0.340 and 0.003.
+
+\paragraph{Interpretation} Supervised retraining cannot adapt to behaviour for which no labelled example yet exists, so every policy loses one delayed quarter at an abrupt change. Once labels arrive, retraining on real contract data restores and even exceeds stationary recall, because the detector then learns the camouflaged pattern explicitly. The price of an abrupt adversary is therefore the label delay, not a permanent loss.
+
+\subsection{RQ4: The Ageing of Explanations}\label{sec:rq4}
+
+\paragraph{Expectation} H4 predicts that the features most important to the initial model shift more than other features, beyond what chance alone would produce.
+
+\paragraph{Setting} Mean absolute Shapley values of the initial model (quarters 1--3) and of the final cumulative model; KS shift of scam contracts per feature and quarter; stationary control as baseline.
+
+\begin{table}[t]
+\caption{Kolmogorov--Smirnov shift of scam contracts from quarters 1--3 to quarter $t$, for the eight features most important to the initial model, under combined drift (mean over seeds). The last column gives the shift at quarter 12 in the stationary control, the baseline for chance variation.}\label{tab:ks}
+\small
+\begin{tabular}{@{}lcccccc@{}}
+\toprule
+Feature & Shapley rank & Q4 & Q7 & Q9 & Q12 & Q12, stationary\\
+\midrule
+JUMPDEST & 1 & 0.300 & 0.759 & 0.820 & 0.943 & 0.101\\
+SLOAD & 2 & 0.313 & 0.706 & 0.730 & 0.739 & 0.101\\
+CALLDATALOAD & 3 & 0.156 & 0.545 & 0.568 & 0.614 & 0.136\\
+LT & 4 & 0.324 & 0.745 & 0.751 & 0.810 & 0.113\\
+CODESIZE & 5 & 0.312 & 0.518 & 0.532 & 0.549 & 0.066\\
+ISZERO & 6 & 0.213 & 0.647 & 0.714 & 0.801 & 0.113\\
+OR & 7 & 0.114 & 0.432 & 0.509 & 0.641 & 0.106\\
+ADD & 8 & 0.226 & 0.185 & 0.167 & 0.310 & 0.118\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Observation} The Shapley rankings of the initial and final models agree with Kendall's $\tau=0.663\pm0.036$ in the stationary control, falling to $0.548\pm0.038$ under camouflage, $0.489\pm0.048$ under gradual drift and $0.399\pm0.053$ under combined drift (Figure~\ref{fig:explanations}a); the ten most important features overlap in 7, 4, 4 and 2 cases. Importance to the initial model correlates with the excess shift of scam contracts at quarter 12 (Spearman $\rho=0.571$, 0.503 and 0.564 for gradual, abrupt and combined drift; all $p<10^{-6}$). The median excess shift of the ten most important features is 0.627, 0.204 and 0.524, against 0.144, 0.076 and 0.167 for the other features (Figure~\ref{fig:explanations}b, Table~\ref{tab:ks}).
+
+\paragraph{Interpretation} H4 is supported after correcting for chance variation. Two findings matter for practice. First, rankings change even without drift ($\tau=0.663$), simply because the model learns from more data, so a change in an explanation is evidence of drift only when judged against such a baseline. Second, under drift the features that drive the detector's decisions are those whose distributions move most, so an explanation computed at training time describes a model that is no longer deployed. This is the mechanism by which explanations age: diagnostic features are the natural target of change, whether the change comes from evasion or from evolution of scam code.
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figs/fig_explanations.png}
+\caption{Explanation drift. (a) Kendall $\tau$ between Shapley rankings: initial against final cumulative model in simulation (mean $\pm$ SD over ten seeds), and E1 against E2 model on real data (orange), with the mean and range over twenty random splits of equal size (grey). (b) Median excess KS shift of scam contracts for the ten most important features and for the rest; excess is measured against the stationary control (simulation) or against random splits (real data).}\label{fig:explanations}
+\end{figure}
+
+\subsection{Evidence from Real Contracts}\label{sec:realresults}
+
+\paragraph{Expectation} H5 predicts lower recall forward in time than under a random split; H6 predicts that recalibration recovers part of the loss but less than retraining; H4 predicts that the most important features shift most.
+
+\paragraph{Setting} The designs of Section~\ref{sec:realdata}, with the detector of Section~\ref{sec:detector} unchanged.
+
+\begin{table}[t]
+\caption{Recall, ROC AUC and PR AUC on real contracts. Random split and counterpart rows: mean $\pm$ standard deviation over ten seeds. Forward rows: a single evaluation with a 95\% stratified bootstrap interval (2,000 resamples). Counterparts use the forward split's training size and class counts.}\label{tab:real}
+\footnotesize\setlength{\tabcolsep}{3.5pt}
+\begin{tabular}{@{}llcccc@{}}
+\toprule
+Features & Design & Recall & ROC AUC & PR AUC & Test $n$ (scams)\\
+\midrule
+All 99 & Random 70/30 split & $0.876\pm0.025$ & $0.973\pm0.005$ & 0.904 & 2,234 (264)\\
+ & Forward E1$\to$E2 & 0.115 [0.088, 0.144] & 0.837 [0.818, 0.857] & 0.467 & 6,281 (520)\\
+ & \quad random counterpart & $0.868\pm0.015$ & $0.965\pm0.004$ & 0.832 & 6,281 (520)\\
+ & Forward E1+E2$\to$E3 & 0.867 [0.787, 0.933] & 0.957 [0.916, 0.989] & 0.951 & 136 (75)\\
+ & \quad random counterpart & $0.877\pm0.024$ & $0.977\pm0.012$ & 0.985 & 136 (75)\\
+\midrule
+Opcodes (76) & Random 70/30 split & $0.882\pm0.016$ & $0.972\pm0.004$ & 0.898 & 2,234 (264)\\
+ & Forward E1$\to$E2 & 0.129 [0.102, 0.158] & 0.814 [0.793, 0.834] & 0.436 & 6,281 (520)\\
+ & \quad random counterpart & $0.867\pm0.014$ & $0.962\pm0.005$ & 0.830 & 6,281 (520)\\
+ & Forward E1+E2$\to$E3 & 0.920 [0.853, 0.973] & 0.981 [0.960, 0.996] & 0.983 & 136 (75)\\
+ & \quad random counterpart & $0.871\pm0.039$ & $0.975\pm0.012$ & 0.982 & 136 (75)\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{figure}[t]
+\centering
+\includegraphics[width=0.95\textwidth]{figs/fig_realdata.png}
+\caption{Real contracts: random split against forward evaluation by compiler era. Grey: random split with the forward split's training size and class counts (mean $\pm$ SD over ten draws). Orange: forward evaluation with a 95\% stratified bootstrap interval. ``all'' = 99 features; ``opcodes'' = 76 opcode features available at deployment.}\label{fig:realdata}
+\end{figure}
+
+\begin{table}[t]
+\caption{Threshold recalibration and retraining after the E1$\to$E2 transition (all 99 features; mean and standard deviation over ten splits; test set of 5,025 contracts, 416 scams).}\label{tab:recal}
+\small
+\begin{tabular}{@{}lcccc@{}}
+\toprule
+Policy & Recall & Precision & F1 & PR AUC\\
+\midrule
+E1 model, threshold 0.5 & 0.118 (0.008) & 0.877 (0.020) & 0.208 (0.012) & 0.468\\
+E1 model, recalibrated threshold & 0.563 (0.030) & 0.398 (0.018) & 0.465 (0.007) & 0.468\\
+Retrain, cumulative & 0.677 (0.032) & 0.800 (0.034) & 0.732 (0.020) & 0.799\\
+Retrain, new labels only & 0.694 (0.030) & 0.769 (0.041) & 0.728 (0.018) & 0.796\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{Observation} Trained on E1 and tested on E2, the detector reaches a recall of 0.115 (95\% CI 0.088--0.144) and a ROC AUC of 0.837, whereas its random counterpart reaches $0.868\pm0.015$ and $0.965\pm0.004$ (Table~\ref{tab:real}, Figure~\ref{fig:realdata}). Opcode features alone give the same pattern (0.129 against 0.867). Trained on E1 and E2 and tested on E3, recall is 0.867 (0.787--0.933) against a counterpart of $0.877\pm0.024$. Scam prevalence differs sharply by era: 27.7\% in E1, 8.3\% in E2 and 55.1\% in E3 ($\chi^2=569.4$, $p<10^{-100}$, Cram\'er's $V=0.277$), and era alone scores scams with an AUC of 0.647.
+
+After the E1$\to$E2 transition, recalibrating the threshold raises recall from 0.118 to 0.563 (mean gain 0.444, 95\% CI 0.426--0.463, $p=0.002$, $r=1.0$) while precision falls from 0.877 to 0.398 (Table~\ref{tab:recal}). Cumulative retraining on the same labels adds a further 0.114 of recall (0.099--0.130, $p=0.002$) at a precision of 0.800. Retraining on the new labels alone does not differ from cumulative retraining on recall ($+0.017$, $p=0.31$) or F1 ($-0.004$, $p=0.70$).
+
+The Shapley rankings of the E1 and E2 models agree with Kendall's $\tau=0.479$, below the range of 0.510--0.632 (mean 0.574) obtained from twenty random splits of the same sizes, and share three of their ten most important features. Importance to the E1 model correlates with the excess KS shift of scam contracts from E1 to E2 (Spearman $\rho=0.511$, $p<10^{-6}$); the median excess shift is 0.272 for the ten most important features and 0.124 for the rest.
+
+\paragraph{Interpretation} H5 is supported for the first transition and not for the second: snapshot accuracy bounds deployed accuracy from above, but how far deployed accuracy falls depends on how different the new contracts are, and once the training data include the main era the newest contracts no longer look unfamiliar. The confounding of labels with era means that part of the high snapshot accuracy reported on this benchmark may come from era cues rather than scam behaviour. H6 is supported, and the gap between AUC and recall reproduces the simulation's camouflage pattern. H4 is supported beyond chance on real data: explanations change between eras more than between random samples, and the features that matter most move most.
+
+\subsection{Agreement between Simulation and Real Data}\label{sec:concord}
+
+\begin{table}[t]
+\caption{Which findings each kind of evidence supports.}\label{tab:concord}
+\small
+\begin{tabularx}{\textwidth}{@{}X p{2.6cm} p{3.2cm}@{}}
+\toprule
+Finding & Simulation & Real contracts\\
+\midrule
+A frozen detector loses recall under drift (H1, H5) & Yes: 36--72\% & Yes for E1$\to$E2; no loss for E1+E2$\to$E3\\
+Ranking survives better than recall under camouflage-like change & Yes (AUC 0.913) & Yes (AUC 0.837)\\
+Every retraining policy beats the static model & Yes, all seeds & Yes\\
+Recalibration helps but less than retraining (H6) & Yes & Yes\\
+History beats a short window after an abrupt change (H2) & Yes, small & Not testable (no delay)\\
+Window matches history when new labels are available & Yes (gradual) & Yes\\
+Triggered retraining is most efficient per refit (H3) & Yes & Not testable (no periods)\\
+Explanation rankings change beyond chance & Yes & Yes\\
+Most important features shift most, beyond chance (H4) & Yes & Yes\\
+\bottomrule
+\end{tabularx}
+\end{table}
+
+The two kinds of evidence agree wherever both can be applied (Table~\ref{tab:concord}). They are not independent of each other, since the simulation is built from the same contracts, but they differ in what is assumed: the simulation assumes the form of drift and controls everything else, while the real data assume nothing about drift but offer only two coarse transitions without label delay. The findings that need delay or many periods, H2 and H3, therefore remain simulation results.
+
+\section{Discussion}\label{sec:discussion}
+
+The results answer the two design questions of Section~\ref{sec:intro}. A detector that is never updated loses between a third and three quarters of its recall under the drift modelled here, and can lose most of it in practice, as the first compiler-era transition shows. Retraining recovers nearly all of the loss once labels of the new behaviour arrive; how it is scheduled determines how much is recovered per refit and how long the detector stays blind after an abrupt change.
+
+\subsection{Implications for Detector Maintenance}\label{sec:implications}
+
+\paragraph{Evaluate chronologically} A random split conceals the decay shown in Figure~\ref{fig:trajectories}. On real contracts, recall fell from 0.868 to 0.115 across one era transition, and the benchmark's labels are confounded with era. Recall measured on a single snapshot is best treated as an upper bound, as \citet{arp2024} argue for learning-based security more generally.
+
+\paragraph{Retrain on weighted history} Recency-weighted retraining on all labelled data was the best or statistically tied for best in every drifting scenario. A short window works when the scam population moves steadily but lags after an abrupt change; cumulative retraining without weights lags when the population keeps moving.
+
+\paragraph{Recalibrate first, retrain soon after} When retraining must wait, recalibrating the threshold on the newest labels is cheap and recovered 0.11 to 0.38 of recall in simulation and 0.44 on real data, but it cut precision sharply on real data and lowered recall without drift. It is a stopgap, not a policy.
+
+\paragraph{Use a trigger when the budget is tight, and refit on history} Triggered retraining gave the highest gain per refit and never fired without drift. It should refit on the recency-weighted history rather than a short window, and it cannot act before delayed labels reveal a drop.
+
+\paragraph{Monitor explanations against a baseline} Shapley rankings change whenever a model is retrained, even without drift. Rankings and the distributions of the top-ranked features should therefore be compared with a no-drift baseline, such as random splits of the same data. A shift well beyond that baseline in the features analysts rely on is an early, label-free warning that explanations, and the model, are going stale~\cite{dosreis2016,hinder2024}.
+
+\subsection{Relation to Prior Work}
+
+The detectors in Table~\ref{tab:detectors} report high recall and F1 on fixed benchmarks. Our results do not contradict those figures; they indicate that such figures describe a best case, and that on the X-SPIDE benchmark part of that case may reflect era cues. The pattern matches what malware research found when it moved to time-aware evaluation~\cite{arp2024,barbero2022} and what card-fraud research found once verification latency was modelled~\cite{dalpozzolo2018}. The dependence of the best policy on the type of drift, with windows suited to steady change and weighted history to sudden change, mirrors at the level of policy choice the finding of \citet{li2024} that knowing the drift type improves adaptation. Detectors built on runtime behaviour~\cite{liang2025} or transaction time series~\cite{qu2025} may prove more stable than opcode frequencies, because a scheme must still redistribute deposits however its code is disguised; that conjecture requires the same chronological test.
+
+\subsection{Beyond Ethereum}
+
+The setting studied here, a rare and adaptive positive class, delayed labels, a retraining budget and a model used through its explanations, also describes phishing detection, money-laundering monitoring and account-takeover detection. The protocol of Algorithm~\ref{alg:protocol}, the budgeted formulation \eqref{eq:budget} and the idea of building a drift generator from the real contracts of a benchmark carry over unchanged. The specific numbers do not.
+
+\subsection{Threats to Validity}\label{sec:threats}
+
+\paragraph{External validity} The simulation builds on real contracts but assumes the form of drift, and its magnitudes depend on $\gamma$, $\kappa$ and the look-alike settings. The real-data evidence comes from one benchmark, whose public alternatives largely overlap with it, and its compiler-era ordering bounds deployment dates from below without ordering contracts within an era. Claims that need label delay or many periods (H2, H3) therefore rest on simulation alone.
+
+\paragraph{Construct validity} Recall at a fixed threshold conflates ranking quality with calibration, which is why we report AUC and a recalibrated policy alongside it. Released account features summarise full transaction histories and leak post-deployment information; opcode-only analyses, which give the same conclusions on real data, avoid this. Labels are retrospective, and 17 contracts shared by X-SPIDE and an earlier release of related data~\cite{galletta2024} carry different labels.
+
+\paragraph{Internal validity} Learner settings, window length, half-life and trigger threshold were fixed rather than tuned, and a single learner was used. Close orderings, such as window against recency weighting under gradual and combined drift, may change with other settings.
+
+\paragraph{Conclusion validity} With ten seeds the smallest attainable Wilcoxon $p$-value is 0.002, so after Holm correction many pairwise differences share the same adjusted $p$-value; effect sizes and mean differences are reported to distinguish them. Only a one-quarter label delay was simulated.
+
+\section{Conclusion and Future Work}\label{sec:conclusion}
+
+This article asked how much an explainable scam-contract detector loses once deployed under concept drift and delayed labels, and which maintenance policy recovers the loss. A generator built from the 7,446 real contracts of the X-SPIDE benchmark, after a parametric alternative was shown to contradict the data, isolated the mechanisms. A frozen detector lost 36\% to 72\% of its recall. Every retraining policy recovered most of it, with recency-weighted retraining best or tied for best in every scenario. Threshold recalibration recovered part of the loss at no retraining cost but never matched retraining, and triggered retraining was the most economical, especially when it refitted on the weighted history. Abrupt camouflage cost one delayed quarter, not a permanent loss. Explanation rankings drifted beyond chance, driven by the features the detector relies on most. Ordered by compiler era, the real benchmark confirmed that deployed recall can fall far below snapshot recall, that ranking survives better than the threshold, that retraining beats recalibration, and that explanations age with the data, and it revealed that the benchmark's labels are confounded with era.
+
+Several directions follow, in order of priority.
+\begin{enumerate}
+\item \emph{Real timestamped contracts.} Attach creation timestamps to the released contracts with the supplied query, build quarterly periods and run the supplied protocol script, to test H2, H3 and the effect of label delay on real data.
+\item \emph{Sensitivity.} Vary label delay, window length, half-life, trigger threshold and the generator's drift settings, and repeat with other learners.
+\item \emph{Label-free monitoring.} Turn the excess-shift statistic on the top-ranked features into a monitor and measure how much earlier than the recall trigger it detects drift~\cite{dosreis2016,hinder2024}.
+\item \emph{Active labelling.} Choose which new contracts analysts label first, taking verification latency into account~\cite{castellani2022}, to shorten the blind quarter after an abrupt change.
+\item \emph{Adaptive adversaries and other detectors.} Replace fixed camouflage with an adversary that adapts to the deployed model, and repeat the study with graph and sequence detectors~\cite{cai2024,liang2025,qu2025}.
+\end{enumerate}
+
+\section*{Data and Code Availability}\label{sec:availability}
+All code, data and results are available at \textbf{[repository URL / Zenodo DOI to be added]}. The repository contains the released X-SPIDE data (MIT licence; \url{https://github.com/LucaPennella/x-spide-smart-ponzi-detection}, commit \texttt{dcf6027}); the generator (\texttt{src/generator.py}); the simulation and its analysis (\texttt{src/simulation.py}, \texttt{src/analyze\_simulation.py}); the real-data analysis (\texttt{src/realdata\_analysis.py}); the figure script (\texttt{src/make\_figures.py}); the raw per-quarter outputs of every run and every table as a file (\texttt{results/}); and the scripts for obtaining creation timestamps and running the protocol on real quarters (\texttt{realdata/}).
+
+\section*{Acknowledgments}
+[Funding and acknowledgements to be added by the authors.] [Statement on the use of generative AI tools, as required by the ACM Policy on Authorship, to be completed by the authors.]
+\input{references}
+
+\end{document}

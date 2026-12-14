@@ -1,0 +1,2 @@
+share of opcode values exactly zero: 50.3%
+opcodes absent from >50% of contracts: 41 of 76

@@ -1,0 +1,5 @@
+scenario,quarter_size_min,quarter_size_max,prevalence_min,prevalence_max,opcode_rows_sum_to_100,share_zero_opcodes,lookalikes,camouflaged,median_KS_scams_Q1_3_vs_Q10_12,max_KS
+stationary,620,622,11.76,11.92,True,50.3,0,0,0.056,0.152
+gradual,620,622,11.76,11.92,True,49.7,684,0,0.204,0.9
+abrupt,620,622,11.76,11.92,True,49.9,0,441,0.145,0.494
+combined,620,622,11.76,11.92,True,49.4,684,440,0.28,0.914

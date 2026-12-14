@@ -1,0 +1,5 @@
+scenario,chi2,p,kendalls_W
+stationary,45.67847,0.0,0.91357
+gradual,43.13754,0.0,0.86275
+abrupt,49.08571,0.0,0.98171
+combined,41.08571,0.0,0.82171

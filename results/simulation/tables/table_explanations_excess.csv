@@ -1,0 +1,4 @@
+scenario,spearman_shap_vs_excess_ks,p,median_excess_top10,median_excess_rest
+gradual,0.571,6.618148784313185e-10,0.627,0.144
+abrupt,0.503,1.0990871135178932e-07,0.204,0.076
+combined,0.564,1.241736336348284e-09,0.524,0.167
