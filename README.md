@@ -17,23 +17,22 @@ Rebuild started 14 Dec 2026. Every number in the paper must come from code in th
 - `results/simulation/` Simulation raw outputs and tables, produced by `src/simulation.py` and `src/analyze_simulation.py`.
 - `paper/`             Current manuscript draft.
 
+## Archive
+https://github.com/X09LABS/Eth-Smart-Contract-Drift - DOI: https://doi.org/10.5281/zenodo.25201118
+
 ## Status
 - [x] Step 1: project structure, real data
 - [x] Step 2: rebuild the generator (`src/generator.py`; check: `results/simulation/generator_check.csv`)
 - [x] Step 3: simulation, 7 policies x 4 scenarios x 10 seeds (`src/simulation.py`, `src/analyze_simulation.py`;
       raw outputs and tables in `results/simulation/`). Runtime 11.5 min on 2 cores.
 - [x] Step 4: real-data analyses (`src/realdata_analysis.py`, 2.4 min; outputs `results/realdata/era_*`,
-      `v3_generator_fidelity.csv`, `sparsity.txt`). Superseded files from 13 Dec (same numbers, made without
-      a script): `fidelity_signature.csv`, `real_era_runs.csv`, `real_recalibration_runs.csv`,
-      `real_shap_era_ranking.csv` - safe to delete.
+      `v3_generator_fidelity.csv`, `sparsity.txt`).
 - [x] Step 5: figures (`src/make_figures.py` -> `paper/figs/`) and manuscript V-4 (`paper/Manuscript V-4.pdf`,
-      LaTeX in `paper/latex/`; compile `v4.tex` with pdflatex). `paper/Scam Contract Drift Manuscript Final Draft.pdf`
-      is superseded (its simulation came from the earlier, parametric generator).
+      LaTeX in `paper/latex/`; compile `v4.tex` with pdflatex).
 
 ## Before submission
-- Create the public repository (GitHub + Zenodo DOI) from this folder and put its URL in the Data and Code
-  Availability section of `paper/latex/v4.tex`.
-- Fill in authors, affiliations, acknowledgements and the AI-use statement.
+- [x] Public repository and Zenodo DOI (release v1.0.0): https://doi.org/10.5281/zenodo.25201118
+- Fill in affiliation, acknowledgements and the AI-use statement.
 - Optional, strongest next step: run `realdata/fetch_creation_times.sql` in BigQuery, then
   `realdata/run_real_protocol.py`, to test H2, H3 and label delay on real quarterly data.
 
